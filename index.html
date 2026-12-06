@@ -8,9 +8,10 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,700;0,900;1,400;1,700;1,900&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Syne:wght@400;600;700;800&family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,700;0,900;1,400;1,700;1,900&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Lexend:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <script>
     tailwind.config = {
       theme: {
@@ -18,7 +19,6 @@
           fontFamily: {
             playfair: ['"Playfair Display"', 'serif'],
             mono:     ['"DM Mono"', 'monospace'],
-            syne:     ['Syne', 'sans-serif'],
           },
           screens: {
             'xs': '480px',
@@ -28,12 +28,42 @@
     }
   </script>
   <style>
+    :root {
+      --teal: #0aaba4;
+      --bg: #111111;
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    }
     html { scroll-behavior: smooth; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    ::selection { background: var(--teal); color: #111; }
 
-    /* ── Marquee ── */
-    @keyframes marquee { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
-    .marquee-track { animation: marquee 30s linear infinite; }
-    .marquee-wrapper:hover .marquee-track { animation-play-state: paused; }
+    /* ── Lenis smooth scroll ── */
+    html.lenis, html.lenis body { height: auto; }
+    .lenis.lenis-smooth { scroll-behavior: auto !important; }
+    .lenis.lenis-stopped { overflow: hidden; }
+
+    /* ── Scroll progress ── */
+    #scroll-progress {
+      position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 60;
+      background: var(--teal); transform: scaleX(0); transform-origin: 0 50%;
+      pointer-events: none;
+    }
+
+    /* ── Nav hide on scroll down / show on scroll up ── */
+    #main-nav { transition: transform 450ms var(--ease-out); }
+    #main-nav.nav-hidden { transform: translateY(-100%); }
+
+    /* ── Marquee (driven by GSAP; CSS keeps it static without JS) ── */
+    .marquee-track { will-change: transform; }
+
+    /* ── Line masks for headline reveals ── */
+    .line-mask {
+      display: block; overflow: hidden;
+      /* room for descenders + italic overhang without clipping */
+      padding: 0 0.12em 0.1em 0; margin: 0 -0.12em -0.1em 0;
+    }
+    .line-inner { display: block; will-change: transform; }
 
     /* ── Hero line (shared by both phases) ── */
     .hero-line {
@@ -44,8 +74,11 @@
       letter-spacing: -2.72px;
       display: block;
       white-space: nowrap;      /* keep each phrase on one line */
-      will-change: transform, opacity;
+      overflow: hidden;         /* mask: lines slide in/out of their own box */
+      padding: 0 0.12em 0.08em 0;
+      margin-bottom: -0.08em;
     }
+    .hero-line > span { display: block; will-change: transform; }
     /* Line 3 ghost gradient */
     .hero-line-ghost {
       background: linear-gradient(to bottom, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0) 100%);
@@ -112,7 +145,7 @@
     .btn-teal:hover { background:rgba(10,171,164,0.2); }
 
     /* ── Section label + divider ── */
-    .section-label { font-family:'DM Mono',monospace; font-size:12px; letter-spacing:2.08px; text-transform:uppercase; color:#555; }
+    .section-label { font-family:'DM Mono',monospace; font-size:12px; letter-spacing:2.08px; text-transform:uppercase; color:#7a7a7a; }
     .divider { width:80px; height:1px; background:#2e2e2e; display:inline-block; flex-shrink:0; }
 
     /* ── Contact rows ── */
@@ -241,7 +274,7 @@
       letter-spacing: 0.5px;
       text-transform: uppercase;
       border: 1px solid #2e2e2e;
-      color: #555;
+      color:#7a7a7a;
       padding: 4px 12px;
       border-radius: 999px;
       white-space: nowrap;
@@ -556,6 +589,7 @@
   </style>
 </head>
 <body class="bg-[#111] text-white overflow-x-hidden">
+  <div id="scroll-progress" aria-hidden="true"></div>
 
   <!-- ══════════════════════════════════════════════
        NAV
@@ -577,7 +611,7 @@
       <div class="flex items-center gap-3">
         <a href="#contact" class="hidden md:inline-flex items-center" style="border:1px solid #0aaba4;color:#0aaba4;padding:8px 20px;font-family:'DM Mono',monospace;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;background:transparent;cursor:pointer;transition:background 0.2s ease,color 0.2s ease;text-decoration:none;" onmouseover="this.style.background='#0aaba4';this.style.color='#111111'" onmouseout="this.style.background='transparent';this.style.color='#0aaba4'">CONTACT</a>
         <!-- Hamburger (mobile only) -->
-        <button id="hamburger" class="md:hidden flex flex-col gap-[5px] p-2" aria-label="Open menu">
+        <button id="hamburger" class="md:hidden flex flex-col gap-[5px] p-2" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
           <span class="block w-6 h-px bg-[#f2f2f2] transition-all"></span>
           <span class="block w-6 h-px bg-[#f2f2f2] transition-all"></span>
           <span class="block w-4 h-px bg-[#f2f2f2] transition-all"></span>
@@ -613,7 +647,7 @@
         <div style="display:flex; flex-direction:column; gap:clamp(1rem,2vh,2rem);">
 
           <!-- Label -->
-          <p id="hero-label" class="font-mono" style="font-size:12px; color:#555; letter-spacing:2px; text-transform:uppercase; margin:0;">
+          <p id="hero-label" class="font-mono" style="font-size:12px; color:#7a7a7a; letter-spacing:2px; text-transform:uppercase; margin:0;">
             UX/UI Designer &amp; Frontend Developer — SAAS Specialist
           </p>
 
@@ -621,15 +655,17 @@
           <div id="hero-hl" style="position:relative; height:clamp(9rem,21vw,24rem);">
             <!-- Phase 1 wrapper — 3 lines, centred in container -->
             <div style="position:absolute; top:50%; left:0; transform:translateY(-50%);">
-              <div id="p1-0" class="hero-line" style="color:#e8e8e8;">Making the</div>
-              <div id="p1-1" class="hero-line" style="color:#00BFA5; font-style:italic;">complex</div>
-              <div id="p1-2" class="hero-line hero-line-ghost">invisible.</div>
+              <h1 style="margin:0; font:inherit;">
+                <div id="p1-0" class="hero-line"><span style="color:#e8e8e8;">Making the</span></div>
+                <div id="p1-1" class="hero-line"><span style="color:#0aaba4; font-style:italic;">complex</span></div>
+                <div id="p1-2" class="hero-line"><span class="hero-line-ghost">invisible.</span></div>
+              </h1>
             </div>
             <!-- Phase 2 wrapper — 2 lines, same vertical centre as Phase 1 -->
             <div style="position:absolute; top:50%; left:0; transform:translateY(-50%);">
-              <div id="p2-0" class="hero-line" style="color:#e8e8e8; opacity:0; transform:translateY(120px);">Turning ideas</div>
-              <div id="p2-1" class="hero-line" style="opacity:0; transform:translateY(120px);">
-                <span style="color:#e8e8e8;">into </span><span style="color:#00BFA5; font-style:italic;">reality.</span>
+              <div id="p2-0" class="hero-line" aria-hidden="true"><span style="color:#e8e8e8;">Turning ideas</span></div>
+              <div id="p2-1" class="hero-line" aria-hidden="true">
+                <span><span style="color:#e8e8e8;">into </span><span style="color:#0aaba4; font-style:italic;">reality.</span></span>
               </div>
             </div>
           </div>
@@ -645,22 +681,22 @@
             <div class="flex items-center gap-8 sm:gap-10">
               <div class="flex flex-col gap-1.5">
                 <span class="font-playfair font-bold text-[#f2f2f2]" style="font-size:clamp(1.5rem,3vw,2rem);line-height:1;">5+</span>
-                <span class="font-mono text-[#555]" style="font-size:12px;letter-spacing:1.19px;text-transform:uppercase;">Years Experience</span>
+                <span class="font-mono text-[#7a7a7a]" style="font-size:12px;letter-spacing:1.19px;text-transform:uppercase;">Years Experience</span>
               </div>
               <div class="flex flex-col gap-1.5">
                 <span class="font-playfair font-bold text-[#f2f2f2]" style="font-size:clamp(1.5rem,3vw,2rem);line-height:1;">3</span>
-                <span class="font-mono text-[#555]" style="font-size:12px;letter-spacing:1.19px;text-transform:uppercase;">Major Products</span>
+                <span class="font-mono text-[#7a7a7a]" style="font-size:12px;letter-spacing:1.19px;text-transform:uppercase;">Major Products</span>
               </div>
               <div class="flex flex-col gap-1.5">
                 <span class="font-playfair font-bold text-[#f2f2f2]" style="font-size:clamp(1.5rem,3vw,2rem);line-height:1;">∞</span>
-                <span class="font-mono text-[#555]" style="font-size:12px;letter-spacing:1.19px;text-transform:uppercase;">Problems Solved</span>
+                <span class="font-mono text-[#7a7a7a]" style="font-size:12px;letter-spacing:1.19px;text-transform:uppercase;">Problems Solved</span>
               </div>
             </div>
           </div>
 
           <!-- Mobile video: below stats (reordered via CSS on mobile) -->
           <div id="hero-mobile-video-wrap" class="block md:hidden" style="width:100%; transform-origin:center top; will-change:transform,opacity;">
-            <video id="hero-video-mobile" src="ux_future.mp4" muted playsinline preload="auto"
+            <video id="hero-video-mobile" src="ux_future.mp4" width="1616" height="1280" muted playsinline preload="auto"
               style="width:100%; display:block; will-change:transform;"></video>
           </div>
 
@@ -668,7 +704,7 @@
       </div>
 
       <!-- Desktop video: absolute, right-aligned bottom, behind text -->
-      <div class="hidden md:block"
+      <div id="hero-video-wrap" class="hidden md:block"
            style="position:absolute; right:0; bottom:0;
                   width:min(875px,46vw); height:min(711px,78vh); z-index:1;">
         <video id="hero-video" src="ux_future.mp4" muted playsinline preload="auto"
@@ -684,27 +720,27 @@
   ══════════════════════════════════════════════ -->
   <div class="bg-[#111] border-t border-b border-[#2e2e2e] py-3 overflow-hidden marquee-wrapper">
     <div class="marquee-track flex items-center gap-8 w-max">
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">UX Strategy</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">UI Design</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">Design Systems</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">Figma Prototyping</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">Accessibility</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">Tailwind CSS</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">Frontend Development</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">SaaS Products</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">User Research</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">Information Architecture</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">UX Strategy</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">UI Design</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">Design Systems</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">Figma Prototyping</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">Accessibility</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">Tailwind CSS</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">Frontend Development</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">SaaS Products</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">User Research</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">Information Architecture</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
       <!-- duplicate for loop -->
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">UX Strategy</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">UI Design</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">Design Systems</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">Figma Prototyping</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">Accessibility</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">Tailwind CSS</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">Frontend Development</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">SaaS Products</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">User Research</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
-      <span class="font-mono text-[10px] md:text-[11px] text-[#555] tracking-[1.57px] uppercase">Information Architecture</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">UX Strategy</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">UI Design</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">Design Systems</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">Figma Prototyping</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">Accessibility</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">Tailwind CSS</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">Frontend Development</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">SaaS Products</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">User Research</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
+      <span class="font-mono text-[10px] md:text-[11px] text-[#7a7a7a] tracking-[1.57px] uppercase">Information Architecture</span><span class="bg-[#0aaba4] rounded-sm w-1 h-1 shrink-0 inline-block"></span>
     </div>
   </div>
 
@@ -785,9 +821,9 @@
         <!-- Mockup — browser frame — LEFT on desktop -->
         <div class="cs-mockup-wrap" style="will-change:transform; order:1;">
           <div style="border-radius:12px; overflow:hidden; position:relative;">
-            <video id="laptop-video" src="laptop.mp4"
+            <video id="laptop-video" src="laptop.mp4" width="1948" height="1064"
               muted playsinline preload="auto"
-              style="width:100%; display:block;"></video>
+              style="width:100%; height:auto; display:block;"></video>
             <div aria-hidden="true" style="position:absolute; inset:0; pointer-events:none; z-index:1;
               background:
                 linear-gradient(to left, #101010 0%, transparent 25%, transparent 75%, #101010 100%),
@@ -800,8 +836,8 @@
         <div class="cs-text-wrap" style="display:flex; flex-direction:column; gap:1.5rem; order:2;">
 
           <div class="cs-meta" style="display:flex; align-items:center; gap:1.25rem; flex-wrap:wrap;">
-            <span style="font-family:'DM Mono',monospace; font-size:12px; color:#555; letter-spacing:1.87px; text-transform:uppercase;">consalio GmbH</span>
-            <span style="font-family:'DM Mono',monospace; font-size:12px; color:#444;">2023 — 2026</span>
+            <span style="font-family:'DM Mono',monospace; font-size:12px; color:#7a7a7a; letter-spacing:1.87px; text-transform:uppercase;">consalio GmbH</span>
+            <span style="font-family:'DM Mono',monospace; font-size:12px; color:#666;">2023 — 2026</span>
             <div class="cs-pills-d" style="display:flex; gap:0.4rem; flex-wrap:wrap;">
               <span class="cs-pill">SaaS</span>
               <span class="cs-pill">Data Viz</span>
@@ -812,7 +848,7 @@
 
           <h3 class="cs-title" style="font-family:'Playfair Display',serif; font-weight:800; font-size:clamp(2rem,4vw,3.5rem); color:#e8e8e8; line-height:1.1; letter-spacing:-0.5px;">The Live Budget Cockpit</h3>
 
-          <p class="cs-tagline" style="font-family:'DM Mono',monospace; font-style:italic; font-size:12px; color:#00BFA5; letter-spacing:0.5px; line-height:1.6;">Replacing Excel chaos with real-time project intelligence</p>
+          <p class="cs-tagline" style="font-family:'DM Mono',monospace; font-style:italic; font-size:12px; color:#0aaba4; letter-spacing:0.5px; line-height:1.6;">Replacing Excel chaos with real-time project intelligence</p>
 
           <div class="cs-pills-m">
             <span class="cs-pill">SaaS</span>
@@ -823,16 +859,16 @@
 
           <div class="cs-stats" style="display:grid; grid-template-columns:repeat(3,1fr); gap:1.5rem; padding-top:1.5rem; border-top:1px solid #2e2e2e; margin-top:0.25rem;">
             <div>
-              <span class="font-playfair" style="font-weight:700; font-style:italic; font-size:clamp(1.5rem,2.2vw,2rem); color:#f2f2f2; line-height:1; display:block;">&lt;5</span>
-              <span style="font-family:'DM Mono',monospace; font-size:12px; color:#555; letter-spacing:1px; text-transform:uppercase; line-height:1.5; display:block; margin-top:0.5rem;">Clicks to "First Value"</span>
+              <span class="font-playfair" style="font-weight:700; font-style:italic; font-size:clamp(1.5rem,2.2vw,2rem); color:#f2f2f2; line-height:1; display:block;" data-count="5" data-prefix="&lt;">&lt;5</span>
+              <span style="font-family:'DM Mono',monospace; font-size:12px; color:#7a7a7a; letter-spacing:1px; text-transform:uppercase; line-height:1.5; display:block; margin-top:0.5rem;">Clicks to "First Value"</span>
             </div>
             <div>
-              <span class="font-playfair" style="font-weight:700; font-style:italic; font-size:clamp(1.5rem,2.2vw,2rem); color:#f2f2f2; line-height:1; display:block;">↓60%</span>
-              <span style="font-family:'DM Mono',monospace; font-size:12px; color:#555; letter-spacing:1px; text-transform:uppercase; line-height:1.5; display:block; margin-top:0.5rem;">Complexity Reduced</span>
+              <span class="font-playfair" style="font-weight:700; font-style:italic; font-size:clamp(1.5rem,2.2vw,2rem); color:#f2f2f2; line-height:1; display:block;" data-count="60" data-prefix="↓" data-suffix="%">↓60%</span>
+              <span style="font-family:'DM Mono',monospace; font-size:12px; color:#7a7a7a; letter-spacing:1px; text-transform:uppercase; line-height:1.5; display:block; margin-top:0.5rem;">Complexity Reduced</span>
             </div>
             <div>
               <span class="font-playfair" style="font-weight:700; font-style:italic; font-size:clamp(1.5rem,2.2vw,2rem); color:#f2f2f2; line-height:1; display:block;">1 System</span>
-              <span style="font-family:'DM Mono',monospace; font-size:12px; color:#555; letter-spacing:1px; text-transform:uppercase; line-height:1.5; display:block; margin-top:0.5rem;">Unified Platform</span>
+              <span style="font-family:'DM Mono',monospace; font-size:12px; color:#7a7a7a; letter-spacing:1px; text-transform:uppercase; line-height:1.5; display:block; margin-top:0.5rem;">Unified Platform</span>
             </div>
           </div>
 
@@ -859,8 +895,8 @@
         <div class="cs-text-wrap" style="display:flex; flex-direction:column; gap:1.5rem; order:1;">
 
           <div class="cs-meta" style="display:flex; align-items:center; gap:1.25rem; flex-wrap:wrap;">
-            <span style="font-family:'DM Mono',monospace; font-size:12px; color:#555; letter-spacing:1.87px; text-transform:uppercase;">ecaria GmbH</span>
-            <span style="font-family:'DM Mono',monospace; font-size:12px; color:#444;">2021 — 2022</span>
+            <span style="font-family:'DM Mono',monospace; font-size:12px; color:#7a7a7a; letter-spacing:1.87px; text-transform:uppercase;">ecaria GmbH</span>
+            <span style="font-family:'DM Mono',monospace; font-size:12px; color:#666;">2021 — 2022</span>
             <div class="cs-pills-d" style="display:flex; gap:0.4rem; flex-wrap:wrap;">
               <span class="cs-pill">Healthcare UX</span>
               <span class="cs-pill">Accessibility</span>
@@ -871,7 +907,7 @@
 
           <h3 class="cs-title" style="font-family:'Playfair Display',serif; font-weight:800; font-size:clamp(2rem,4vw,3.5rem); color:#e8e8e8; line-height:1.1; letter-spacing:-0.5px;">The Care Compass</h3>
 
-          <p class="cs-tagline" style="font-family:'DM Mono',monospace; font-style:italic; font-size:12px; color:#00BFA5; letter-spacing:0.5px; line-height:1.6;">Designing calm into crisis — accessibility-first healthcare UX</p>
+          <p class="cs-tagline" style="font-family:'DM Mono',monospace; font-style:italic; font-size:12px; color:#0aaba4; letter-spacing:0.5px; line-height:1.6;">Designing calm into crisis — accessibility-first healthcare UX</p>
 
           <div class="cs-pills-m">
             <span class="cs-pill">Healthcare UX</span>
@@ -880,18 +916,18 @@
             <span class="cs-pill">Research</span>
           </div>
 
-          <div class="cs-stats" style="display:flex; flex-wrap:wrap; gap:2rem; padding-top:1.5rem; border-top:1px solid #2e2e2e; margin-top:0.25rem;">
-            <div style="min-width:120px;">
+          <div class="cs-stats" style="display:grid; grid-template-columns:repeat(3,1fr); gap:1.5rem; padding-top:1.5rem; border-top:1px solid #2e2e2e; margin-top:0.25rem;">
+            <div>
               <span class="font-playfair" style="font-weight:700; font-style:italic; font-size:clamp(1.3rem,1.8vw,1.7rem); color:#f2f2f2; line-height:1; display:block;">↓ Overwhelm</span>
-              <span style="font-family:'DM Mono',monospace; font-size:12px; color:#555; letter-spacing:1px; text-transform:uppercase; line-height:1.5; display:block; margin-top:0.5rem; max-width:150px;">Significant reduction in cognitive overload</span>
+              <span style="font-family:'DM Mono',monospace; font-size:12px; color:#7a7a7a; letter-spacing:1px; text-transform:uppercase; line-height:1.5; display:block; margin-top:0.5rem; max-width:150px;">Significant reduction in cognitive overload</span>
             </div>
-            <div style="min-width:100px;">
+            <div>
               <span class="font-playfair" style="font-weight:700; font-style:italic; font-size:clamp(1.3rem,1.8vw,1.7rem); color:#f2f2f2; line-height:1; display:block;">1 Decision</span>
-              <span style="font-family:'DM Mono',monospace; font-size:12px; color:#555; letter-spacing:1px; text-transform:uppercase; line-height:1.5; display:block; margin-top:0.5rem; max-width:130px;">Per screen — radical guided flow principle</span>
+              <span style="font-family:'DM Mono',monospace; font-size:12px; color:#7a7a7a; letter-spacing:1px; text-transform:uppercase; line-height:1.5; display:block; margin-top:0.5rem; max-width:130px;">Per screen — radical guided flow principle</span>
             </div>
-            <div style="min-width:100px;">
+            <div>
               <span class="font-playfair" style="font-weight:700; font-style:italic; font-size:clamp(1.3rem,1.8vw,1.7rem); color:#f2f2f2; line-height:1; display:block;">Self-expl.</span>
-              <span style="font-family:'DM Mono',monospace; font-size:12px; color:#555; letter-spacing:1px; text-transform:uppercase; line-height:1.5; display:block; margin-top:0.5rem; max-width:150px;">Zero onboarding required for new users</span>
+              <span style="font-family:'DM Mono',monospace; font-size:12px; color:#7a7a7a; letter-spacing:1px; text-transform:uppercase; line-height:1.5; display:block; margin-top:0.5rem; max-width:150px;">Zero onboarding required for new users</span>
             </div>
           </div>
 
@@ -902,9 +938,9 @@
         <!-- Mockup — RIGHT on desktop (matches Case 01 dimensions) -->
         <div class="cs-mockup-wrap" style="will-change:transform; order:2;">
           <div style="border-radius:12px; overflow:hidden; position:relative;">
-            <video id="ecaria-video" src="ecaria.mp4"
+            <video id="ecaria-video" src="ecaria.mp4" width="1948" height="1060"
               muted playsinline preload="auto"
-              style="width:100%; display:block;"></video>
+              style="width:100%; height:auto; display:block;"></video>
             <div aria-hidden="true" style="position:absolute; inset:0; pointer-events:none; z-index:1;
               background:
                 linear-gradient(to left, #101010 0%, transparent 25%, transparent 75%, #101010 100%),
@@ -940,7 +976,7 @@
       <div class="flex flex-col md:flex-row gap-4 md:gap-6" style="align-items:stretch;">
         <div class="lab-glow-card flex-1 p-8 md:p-12 flex flex-col gap-4">
           <span class="font-mono text-[22px] text-[#0aaba4]">⌗</span>
-          <h3 class="font-syne font-bold text-[16px] md:text-[17px] text-[#f2f2f2]">Charon — Product Switch</h3>
+          <h3 class="font-playfair font-bold text-[20px] md:text-[24px] leading-tight text-[#f2f2f2]">Charon — Product Switch</h3>
           <p class="font-mono text-[11px] md:text-[12px] text-[#888] leading-[22px]">
             When consalio pivoted to a new product direction, I drove the conceptual architecture — content, structure, and design — from day one. I supplied the majority of ideas shaping what Charon became, working across strategy, UX, and visual design simultaneously.
           </p>
@@ -956,7 +992,7 @@
 
         <div class="lab-glow-card flex-1 p-8 md:p-12 flex flex-col gap-4">
           <span class="font-mono text-[22px] text-[#0aaba4]">✦</span>
-          <h3 class="font-syne font-bold text-[16px] md:text-[17px] text-[#f2f2f2]">Sticky Notes — Vibe Coded to Production</h3>
+          <h3 class="font-playfair font-bold text-[20px] md:text-[24px] leading-tight text-[#f2f2f2]">Sticky Notes — Vibe Coded to Production</h3>
           <p class="font-mono text-[11px] md:text-[12px] text-[#888] leading-[22px]">
             I didn't just design the sticky note feature for Charon — I built it. Using AI-assisted vibe coding and Tailwind CSS, I took the feature from sketch to working implementation and integrated it into the live product myself. Idea → code → shipped. No handoff delay.
           </p>
@@ -972,7 +1008,7 @@
             <!-- Label -->
             <div style="position:relative; z-index:100; display:flex; align-items:center; gap:8px; padding:1rem 1.5rem 0.5rem 1.5rem; font-family:'DM Mono',monospace; font-size:0.75rem; letter-spacing:0.12em; color:#ffffff; text-transform:uppercase;">
               TRY YOURSELF HERE
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00BFA5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0aaba4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M5 12h14M13 6l6 6-6 6"/>
               </svg>
             </div>
@@ -1275,8 +1311,8 @@
               container.querySelectorAll('.note').forEach(keepInBounds);
             });
 
-            /* ── Debug: verify label exists ── */
-            console.log('label found:', container.querySelector('div'));
+            
+            
           })();
           </script>
         </div>
@@ -1286,7 +1322,7 @@
       <div class="flex flex-col md:flex-row gap-4 md:gap-6">
         <div class="lab-glow-card flex-1 p-8 md:p-14 flex flex-col gap-4 md:gap-5">
           <span class="font-mono text-[22px] text-[#0aaba4]">⬡</span>
-          <h3 class="font-syne font-bold text-[16px] md:text-[17px] text-[#f2f2f2]">Continuous Learning Loop</h3>
+          <h3 class="font-playfair font-bold text-[20px] md:text-[24px] leading-tight text-[#f2f2f2]">Continuous Learning Loop</h3>
           <p class="font-mono text-[11px] md:text-[12px] text-[#888] leading-[22px]">
             During the Charon phase I deepened my Tailwind CSS expertise and began making frontend changes autonomously — bypassing the traditional design-to-dev handoff. If I need a skill, I build it. That's not just attitude; it's a competitive advantage for any team I join.
           </p>
@@ -1300,7 +1336,7 @@
 
         <div class="lab-glow-card flex-1 p-8 md:p-14 flex flex-col gap-4 md:gap-5">
           <span class="font-mono text-[22px] text-[#0aaba4]">◈</span>
-          <h3 class="font-syne font-bold text-[16px] md:text-[17px] text-[#f2f2f2]">Rapid Prototyping Philosophy</h3>
+          <h3 class="font-playfair font-bold text-[20px] md:text-[24px] leading-tight text-[#f2f2f2]">Rapid Prototyping Philosophy</h3>
           <p class="font-mono text-[11px] md:text-[12px] text-[#888] leading-[22px]">
             The best design argument is a working prototype. I build clickable Figma prototypes for stakeholder alignment and quick HTML/Tailwind proofs-of-concept that development teams can actually use as reference. Design and code, together from the start.
           </p>
@@ -1325,106 +1361,90 @@
     </div>
     <h2 class="font-playfair font-bold text-[#f2f2f2] leading-[1.1] mb-12 md:mb-16" style="font-size: clamp(28px, 3.2vw, 48px); max-width: 480px;">
       The skills behind<br>
-      the finished <span style="color:#00BFA5; font-style:italic;">product.</span>
+      the finished <span style="color:#0aaba4; font-style:italic;">product.</span>
     </h2>
 
     <!-- Skills: 3-column cards -->
     <div id="skills-grid" style="display:grid; grid-template-columns:repeat(3,1fr); gap:1.5rem;">
 
       <!-- Card 01: UX Design -->
-      <div class="skill-card" data-glow style="border:1px solid #2a2a2a; border-radius:4px; padding:1.75rem; display:flex; flex-direction:column; gap:0; opacity:0; transform:translateY(24px); transition:opacity 0.6s ease, transform 0.6s ease;">
+      <div class="skill-card" data-glow style="border:1px solid #2a2a2a; border-radius:4px; padding:1.75rem; display:flex; flex-direction:column; gap:0;">
         <div class="glow-inner"></div>
         <!-- Top row: number + icon -->
         <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:2rem;">
-          <span style="font-family:'DM Mono',monospace; font-size:12px; color:#444; letter-spacing:1.5px;">01</span>
+          <span style="font-family:'DM Mono',monospace; font-size:12px; color:#666; letter-spacing:1.5px;">01</span>
           <div style="width:36px; height:36px; border:1px solid #2e2e2e; border-radius:4px; display:flex; align-items:center; justify-content:center;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00BFA5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0aaba4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
             </svg>
           </div>
         </div>
         <!-- Category + tagline -->
-        <h3 style="font-family:'DM Mono',monospace; font-size:12px; font-weight:500; color:#00BFA5; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:0.5rem;">UX Design</h3>
-        <p style="font-family:'DM Mono',monospace; font-size:12px; color:#555; line-height:1.6; margin-bottom:1.75rem;">Research-driven design that puts the user first.</p>
+        <h3 style="font-family:'DM Mono',monospace; font-size:12px; font-weight:500; color:#0aaba4; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:0.5rem;">UX Design</h3>
+        <p style="font-family:'DM Mono',monospace; font-size:12px; color:#7a7a7a; line-height:1.6; margin-bottom:1.75rem;">Research-driven design that puts the user first.</p>
         <!-- Skill list -->
         <ul style="display:flex; flex-direction:column; gap:0.75rem; list-style:none; padding:0; margin:0;">
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>UX Strategy &amp; Research</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Information Architecture</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>User Flows &amp; Wireframing</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Prototyping (Figma)</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Usability Testing</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Accessibility (WCAG)</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Guided Flow Design</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>UX Strategy &amp; Research</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Information Architecture</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>User Flows &amp; Wireframing</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Prototyping (Figma)</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Usability Testing</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Accessibility (WCAG)</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Guided Flow Design</li>
         </ul>
       </div>
 
       <!-- Card 02: UI Design & Systems -->
-      <div class="skill-card" data-glow style="border:1px solid #2a2a2a; border-radius:4px; padding:1.75rem; display:flex; flex-direction:column; gap:0; opacity:0; transform:translateY(24px); transition:opacity 0.6s ease 0.12s, transform 0.6s ease 0.12s;">
+      <div class="skill-card" data-glow style="border:1px solid #2a2a2a; border-radius:4px; padding:1.75rem; display:flex; flex-direction:column; gap:0;">
         <div class="glow-inner"></div>
         <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:2rem;">
-          <span style="font-family:'DM Mono',monospace; font-size:12px; color:#444; letter-spacing:1.5px;">02</span>
+          <span style="font-family:'DM Mono',monospace; font-size:12px; color:#666; letter-spacing:1.5px;">02</span>
           <div style="width:36px; height:36px; border:1px solid #2e2e2e; border-radius:4px; display:flex; align-items:center; justify-content:center;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00BFA5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0aaba4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
             </svg>
           </div>
         </div>
-        <h3 style="font-family:'DM Mono',monospace; font-size:12px; font-weight:500; color:#00BFA5; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:0.5rem;">UI Design &amp; Systems</h3>
-        <p style="font-family:'DM Mono',monospace; font-size:12px; color:#555; line-height:1.6; margin-bottom:1.75rem;">Scalable visual systems built for consistency.</p>
+        <h3 style="font-family:'DM Mono',monospace; font-size:12px; font-weight:500; color:#0aaba4; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:0.5rem;">UI Design &amp; Systems</h3>
+        <p style="font-family:'DM Mono',monospace; font-size:12px; color:#7a7a7a; line-height:1.6; margin-bottom:1.75rem;">Scalable visual systems built for consistency.</p>
         <ul style="display:flex; flex-direction:column; gap:0.75rem; list-style:none; padding:0; margin:0;">
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Design Systems</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Component Libraries</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Visual Design</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Data Visualisation</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Branding &amp; Identity</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Print &amp; Web Consistency</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Motion &amp; Micro-interactions</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Design Systems</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Component Libraries</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Visual Design</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Data Visualisation</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Branding &amp; Identity</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Print &amp; Web Consistency</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Motion &amp; Micro-interactions</li>
         </ul>
       </div>
 
       <!-- Card 03: Frontend & Tools -->
-      <div class="skill-card" data-glow style="border:1px solid #2a2a2a; border-radius:4px; padding:1.75rem; display:flex; flex-direction:column; gap:0; opacity:0; transform:translateY(24px); transition:opacity 0.6s ease 0.24s, transform 0.6s ease 0.24s;">
+      <div class="skill-card" data-glow style="border:1px solid #2a2a2a; border-radius:4px; padding:1.75rem; display:flex; flex-direction:column; gap:0;">
         <div class="glow-inner"></div>
         <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:2rem;">
-          <span style="font-family:'DM Mono',monospace; font-size:12px; color:#444; letter-spacing:1.5px;">03</span>
+          <span style="font-family:'DM Mono',monospace; font-size:12px; color:#666; letter-spacing:1.5px;">03</span>
           <div style="width:36px; height:36px; border:1px solid #2e2e2e; border-radius:4px; display:flex; align-items:center; justify-content:center;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00BFA5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0aaba4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="8 6 2 12 8 18"/><polyline points="16 6 22 12 16 18"/><line x1="13" y1="4" x2="11" y2="20"/>
             </svg>
           </div>
         </div>
-        <h3 style="font-family:'DM Mono',monospace; font-size:12px; font-weight:500; color:#00BFA5; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:0.5rem;">Frontend &amp; Tools</h3>
-        <p style="font-family:'DM Mono',monospace; font-size:12px; color:#555; line-height:1.6; margin-bottom:1.75rem;">From Figma to production — no handoff needed.</p>
+        <h3 style="font-family:'DM Mono',monospace; font-size:12px; font-weight:500; color:#0aaba4; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:0.5rem;">Frontend &amp; Tools</h3>
+        <p style="font-family:'DM Mono',monospace; font-size:12px; color:#7a7a7a; line-height:1.6; margin-bottom:1.75rem;">From Figma to production — no handoff needed.</p>
         <ul style="display:flex; flex-direction:column; gap:0.75rem; list-style:none; padding:0; margin:0;">
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Tailwind CSS</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>HTML / CSS / JS</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>AI-assisted (Vibe Coding)</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Figma / FigJam</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Miro</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Dev Collaboration</li>
-          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#00BFA5; font-size:12px;">•</span>Product Management basics</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Tailwind CSS</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>HTML / CSS / JS</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>AI-assisted (Vibe Coding)</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Figma / FigJam</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Miro</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Dev Collaboration</li>
+          <li style="font-family:'DM Mono',monospace; font-size:12px; color:#888; display:flex; align-items:center; gap:0.6rem;"><span style="color:#0aaba4; font-size:12px;">•</span>Product Management basics</li>
         </ul>
       </div>
 
     </div>
 
     <script>
-    (function () {
-      var cards = document.querySelectorAll('#skills-grid .skill-card');
-
-      // Scroll reveal
-      var observer = new IntersectionObserver(function (entries) {
-        entries.forEach(function (entry) {
-          if (!entry.isIntersecting) return;
-          entry.target.style.opacity = '1';
-          entry.target.style.transform = 'translateY(0)';
-          observer.unobserve(entry.target);
-        });
-      }, { threshold: 0.15 });
-      cards.forEach(function (c) { observer.observe(c); });
-
-    })();
-
     // ── Spotlight pointer tracker (per-card) ──
     (function () {
       document.querySelectorAll('.skill-card[data-glow]').forEach(function (card) {
@@ -1447,7 +1467,7 @@
   ══════════════════════════════════════════════ -->
   <section id="contact" class="bg-[#111] py-16 px-6 md:px-12 flex flex-col lg:flex-row items-start lg:items-center gap-12 lg:gap-24" style="position:relative; z-index:1;">
     <div class="flex flex-col gap-8 shrink-0">
-      <span class="section-label">06 — Contact</span>
+      <span class="section-label">05 — Contact</span>
       <h2 class="font-playfair font-black text-[#f2f2f2] tracking-[-1.92px] leading-[0.95]" style="font-size: clamp(52px, 6vw, 96px);">
         Let's make<br>
         something<br>
@@ -1457,16 +1477,16 @@
 
     <div class="flex flex-col w-full lg:max-w-[800px]">
       <div class="contact-row flex items-center h-[64px] md:h-[70px]">
-        <span class="font-mono text-[9px] md:text-[10px] text-[#555] tracking-[1.79px] uppercase w-24 md:w-28 shrink-0">Email</span>
-        <a id="email-link" rel="nofollow" class="font-syne font-semibold text-[15px] md:text-[17px] text-[#d8d8d8] val hover:text-[#0aaba4] transition-colors"></a>
+        <span class="font-mono text-[11px] md:text-[12px] text-[#7a7a7a] tracking-[1.79px] uppercase w-24 md:w-28 shrink-0">Email</span>
+        <a id="email-link" rel="nofollow" class="font-playfair text-[18px] md:text-[22px] text-[#d8d8d8] val hover:text-[#0aaba4] transition-colors"></a>
       </div>
       <div class="contact-row flex items-center h-[64px] md:h-[70px]">
-        <span class="font-mono text-[9px] md:text-[10px] text-[#555] tracking-[1.79px] uppercase w-24 md:w-28 shrink-0">LinkedIn</span>
-        <a href="https://www.linkedin.com/in/rika-schmurr/" target="_blank" class="font-syne font-semibold text-[15px] md:text-[17px] text-[#d8d8d8] val hover:text-[#0aaba4] transition-colors">linkedin.com/in/rika</a>
+        <span class="font-mono text-[11px] md:text-[12px] text-[#7a7a7a] tracking-[1.79px] uppercase w-24 md:w-28 shrink-0">LinkedIn</span>
+        <a href="https://www.linkedin.com/in/rika-schmurr/" target="_blank" class="font-playfair text-[18px] md:text-[22px] text-[#d8d8d8] val hover:text-[#0aaba4] transition-colors">linkedin.com/in/rika</a>
       </div>
       <div class="contact-row flex items-center h-[64px] md:h-[70px]">
-        <span class="font-mono text-[9px] md:text-[10px] text-[#555] tracking-[1.79px] uppercase w-24 md:w-28 shrink-0">Location</span>
-        <span class="font-syne font-semibold text-[14px] md:text-[17px] text-[#d8d8d8] val">Europa — Open to Remote &amp; On-site</span>
+        <span class="font-mono text-[11px] md:text-[12px] text-[#7a7a7a] tracking-[1.79px] uppercase w-24 md:w-28 shrink-0">Location</span>
+        <span class="font-playfair text-[17px] md:text-[22px] text-[#d8d8d8] val">Europa — Open to Remote &amp; On-site</span>
       </div>
     </div>
   </section>
@@ -1475,317 +1495,319 @@
        FOOTER
   ══════════════════════════════════════════════ -->
   <footer class="bg-[#111] border-t border-[#2e2e2e] h-[70px] flex items-center justify-between px-6 md:px-12">
-    <span class="font-mono text-[9px] md:text-[10px] text-[#555] tracking-[0.99px]">© 2026 Rika. All rights reserved.</span>
-    <a href="#hero" class="font-mono text-[9px] md:text-[10px] text-[#555] tracking-[1.19px] uppercase hover:text-[#0aaba4] transition-colors">Back to top ↑</a>
+    <span class="font-mono text-[11px] md:text-[12px] text-[#7a7a7a] tracking-[0.99px]">© 2026 Rika. All rights reserved.</span>
+    <a href="#hero" class="font-mono text-[11px] md:text-[12px] text-[#7a7a7a] tracking-[1.19px] uppercase hover:text-[#0aaba4] transition-colors">Back to top ↑</a>
   </footer>
 
   <!-- ══════════════════════════════════════════════
        SCRIPTS
   ══════════════════════════════════════════════ -->
   <script>
-    // ── Hero — GSAP pin + staggered line animation + video LERP ──
+/* ════════════════════════════════════════════════════════════
+       MOTION SYSTEM
+       One place for every scroll animation on the page.
+       - Lenis smooth scroll, synced to GSAP's ticker
+       - Masked line reveals for headlines
+       - Scroll-scrubbed videos (hero robot + case-study devices)
+       - Batched fade-ups for cards, tags, rows
+       - prefers-reduced-motion: no smooth scroll, no pins, no movement
+    ════════════════════════════════════════════════════════════ */
     gsap.registerPlugin(ScrollTrigger);
 
+    var REDUCE   = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var IS_MOBILE = function () { return window.innerWidth <= 768; };
+    var EASE_OUT = 'power4.out';     // reveals
+    var EASE_IO  = 'power3.inOut';   // on-screen movement
+
+    /* ── Smooth scroll ─────────────────────────────────────────── */
+    var lenis = null;
+    if (!REDUCE && window.Lenis) {
+      lenis = new Lenis({ lerp: 0.1, wheelMultiplier: 1, smoothWheel: true });
+      lenis.on('scroll', ScrollTrigger.update);
+      gsap.ticker.add(function (t) { lenis.raf(t * 1000); });
+      gsap.ticker.lagSmoothing(0);
+    }
+
+    // In-page anchors go through Lenis so they glide instead of jump
+    document.querySelectorAll('a[href^="#"]').forEach(function (a) {
+      a.addEventListener('click', function (e) {
+        var id = a.getAttribute('href');
+        var target = id.length > 1 && document.querySelector(id);
+        if (!target || !lenis) return;
+        e.preventDefault();
+        lenis.scrollTo(id === '#hero' ? 0 : target, { offset: id === '#hero' ? 0 : -70, duration: 1.4 });
+      });
+    });
+
+    /* ── Helpers ───────────────────────────────────────────────── */
+    // Wrap each <br>-separated line of a heading in a mask, return the inner spans
+    function splitLines(el) {
+      if (!el) return [];
+      var parts = el.innerHTML.split(/<br\s*\/?>/i);
+      el.innerHTML = parts.map(function (p) {
+        return '<span class="line-mask"><span class="line-inner">' + p.trim() + '</span></span>';
+      }).join('');
+      return Array.prototype.slice.call(el.querySelectorAll('.line-inner'));
+    }
+
+    // Lerped video scrubbing — one ticker for every scrubbed video
+    var scrubbers = [];
+    function scrubber(video) {
+      var s = { video: video, cur: 0, target: 0 };
+      if (video) { video.pause(); scrubbers.push(s); }
+      return s;
+    }
+    gsap.ticker.add(function () {
+      for (var i = 0; i < scrubbers.length; i++) {
+        var s = scrubbers[i], v = s.video;
+        if (!v.duration || v.readyState < 2) continue;
+        var d = s.target - s.cur;
+        if (Math.abs(d) < 0.002) { if (s.cur === s.target) continue; s.cur = s.target; }
+        else s.cur += d * 0.14;
+        v.currentTime = s.cur;
+      }
+    });
+    function setVideoProgress(s, p) {
+      var v = s.video;
+      if (!v || !v.duration) return;
+      s.target = Math.min(v.duration - 0.001, Math.max(0, p) * v.duration);
+    }
+
+    /* ── Global chrome: progress bar + auto-hiding nav ─────────── */
+    var bar = document.getElementById('scroll-progress');
+    var nav = document.getElementById('main-nav');
+    var menu = document.getElementById('mobile-menu');
+    ScrollTrigger.create({
+      start: 0, end: 'max',
+      onUpdate: function (self) {
+        if (bar) bar.style.transform = 'scaleX(' + self.progress.toFixed(4) + ')';
+        if (!nav || menu.classList.contains('open')) return;
+        var hide = self.direction === 1 && self.scroll() > 200;
+        nav.classList.toggle('nav-hidden', hide);
+      }
+    });
+
+    /* ── Marquee: constant drift that speeds up / reverses with scroll ── */
     (function () {
-      var desktopVideo  = document.getElementById('hero-video');
-      var mobileVideo   = document.getElementById('hero-video-mobile');
-      var mobileWrap    = document.getElementById('hero-mobile-video-wrap');
-      var heroSubtext   = document.getElementById('hero-subtext');
-      var heroCTAStats  = document.getElementById('hero-cta-stats');
-
-      // Phase 1: 3 lines | Phase 2: 2 lines
-      var p1 = [0,1,2].map(function(i){ return document.getElementById('p1-'+i); });
-      var p2 = [0,1].map(function(i){ return document.getElementById('p2-'+i); });
-
-      function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
-      function clamp01(v) { return Math.max(0, Math.min(1, v)); }
-      function getT(prog, start, end) {
-        return easeOut(clamp01((prog - start) / (end - start)));
-      }
-      function setLine(el, ty, op) {
-        if (!el) return;
-        el.style.transform = 'translateY(' + ty + 'px)';
-        el.style.opacity   = String(op);
-      }
-
-      // Desktop LERP state
-      var dCurrentTime = 0, dTargetTime = 0;
-      // Mobile LERP state (separate — different scrub window)
-      var mCurrentTime = 0, mTargetTime = 0;
-      var rafId;
-
-      function animate() {
-        // Desktop video LERP
-        dCurrentTime += (dTargetTime - dCurrentTime) * 0.12;
-        if (Math.abs(dTargetTime - dCurrentTime) < 0.001) dCurrentTime = dTargetTime;
-        if (desktopVideo && desktopVideo.readyState >= 2) desktopVideo.currentTime = dCurrentTime;
-
-        // Mobile video LERP (0.08 — slightly smoother)
-        mCurrentTime += (mTargetTime - mCurrentTime) * 0.08;
-        if (Math.abs(mTargetTime - mCurrentTime) < 0.001) mCurrentTime = mTargetTime;
-        if (mobileVideo && mobileVideo.readyState >= 2) mobileVideo.currentTime = mCurrentTime;
-
-        rafId = requestAnimationFrame(animate);
-      }
-
-      function onProgress(prog) {
-        var isMobile = window.innerWidth <= 768;
-
-        // ── Text crossfade timing ──
-        // Mobile: crossfade window 33%–66% with tighter stagger
-        // Desktop: crossfade window 25%–75%
-        var STAGGER = isMobile ? 0.03 : 0.05;
-        var W_START = isMobile ? 0.33 : 0.25;
-        var W_LEN   = isMobile ? 0.25 : 0.50;
-
-        // Phase 1 out — 3 lines staggered, slide up 120 px
-        for (var i = 0; i < 3; i++) {
-          var ls = W_START + i * STAGGER, le = ls + W_LEN;
-          var t  = getT(prog, ls, le);
-          setLine(p1[i], -120 * t, 1 - t);
-        }
-        // Phase 2 in — 2 lines staggered, rise from 120 px below
-        for (var j = 0; j < 2; j++) {
-          var ls2 = W_START + j * STAGGER, le2 = ls2 + W_LEN;
-          var t2  = getT(prog, ls2, le2);
-          setLine(p2[j], 120 * (1 - t2), t2);
-        }
-
-        if (isMobile) {
-          // ── Mobile 3-phase behaviour ──
-          // Phase 1 (0–33%):  label + headline + video only; video at frame 0, scale 0.8
-          // Phase 1 (0–33%):  text P1 visible, video at first frame, scale 0.95
-          // Phase 2 (33–66%): text crossfades, video scrubs 0→end, scale 0.95→1.0
-          // Phase 3 (66–100%): P2 text visible, video locked at last frame,
-          //                    paragraph + button + stats fade in
-
-          // ── Video scale: 0.95 (Phase 1) → 1.0 (end of Phase 2) ──
-          if (mobileWrap) {
-            mobileWrap.style.opacity = '1';
-            if (prog < 0.33) {
-              mobileWrap.style.transform = 'scale(0.95)';
-            } else if (prog < 0.66) {
-              var p2mob = clamp01((prog - 0.33) / 0.33);
-              mobileWrap.style.transform = 'scale(' + (0.95 + 0.05 * p2mob).toFixed(3) + ')';
-            } else {
-              mobileWrap.style.transform = 'scale(1)';
-            }
-          }
-
-          // ── Video scrub: Phase 2 only (0.33–0.65), lerp 0.08 ──
-          if (mobileVideo && mobileVideo.duration) {
-            var mDur = mobileVideo.duration;
-            if (prog >= 0.65) {
-              // Force last frame — no lerp lag
-              mTargetTime = mCurrentTime = mDur;
-              if (mobileVideo.readyState >= 2) mobileVideo.currentTime = mDur;
-            } else if (prog >= 0.33) {
-              mTargetTime = mDur * clamp01((prog - 0.33) / 0.32);
-            } else {
-              // Phase 1: frozen at first frame
-              mTargetTime = 0;
-              mCurrentTime = 0;
-            }
-          }
-
-          // Paragraph + stats always visible on mobile — no JS toggling needed
-
-        } else {
-          // ── Desktop video scrub: progress 0.25–0.74 ──
-          var dur = desktopVideo && desktopVideo.duration;
-          if (dur) {
-            if (prog >= 0.74) {
-              dTargetTime  = dCurrentTime = dur;
-              if (desktopVideo.readyState >= 2) desktopVideo.currentTime = dur;
-            } else {
-              dTargetTime = dur * clamp01((prog - 0.25) / 0.49);
-            }
-          }
-        }
-      }
-
-      // GSAP ScrollTrigger — pin hero
-      // Desktop: 400vh total (+=300%) | Mobile: 300vh total (+=200%)
+      var track = document.querySelector('.marquee-track');
+      if (!track || REDUCE) return;
+      var loop = gsap.to(track, { xPercent: -50, duration: 40, ease: 'none', repeat: -1 });
+      var dir = 1;
       ScrollTrigger.create({
-        trigger:       '#hero',
-        start:         'top top',
-        end:           window.innerWidth <= 768 ? '+=200%' : '+=300%',
-        pin:           true,
-        scrub:         0.5,
-        fastScrollEnd: true,
-        onUpdate:      function(self) { onProgress(self.progress); }
+        start: 0, end: 'max',
+        onUpdate: function (self) {
+          var v = self.getVelocity();
+          if (Math.abs(v) > 50) dir = v > 0 ? 1 : -1;
+          var boost = Math.min(Math.abs(v) / 400, 5);
+          gsap.to(loop, { timeScale: dir * (1 + boost), duration: 0.2, overwrite: true });
+          gsap.to(loop, { timeScale: dir, duration: 1.2, delay: 0.2, ease: 'power2.out' });
+        }
       });
-
-      // Resize: debounced refresh to prevent layout glitches
-      var resizeTimer;
-      window.addEventListener('resize', function() {
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(function() { ScrollTrigger.refresh(); }, 200);
-      });
-
-      // Start RAF after first video is ready
-      var rafStarted = false;
-      function startRaf() {
-        if (rafStarted) return;
-        rafStarted = true;
-        [desktopVideo, mobileVideo].filter(Boolean).forEach(function(v) { v.currentTime = 0; });
-        rafId = requestAnimationFrame(animate);
-      }
-      [desktopVideo, mobileVideo].filter(Boolean).forEach(function(v) {
-        v.addEventListener('loadedmetadata', startRaf, { once: true });
-        if (v.readyState >= 1) startRaf();
-      });
-
-      onProgress(0); // set initial state (hides mobile video at prog=0)
+      var wrap = document.querySelector('.marquee-wrapper');
+      wrap.addEventListener('mouseenter', function () { gsap.to(loop, { timeScale: 0, duration: 0.6, overwrite: true }); });
+      wrap.addEventListener('mouseleave', function () { gsap.to(loop, { timeScale: dir, duration: 0.6, overwrite: true }); });
     })();
 
-
-    // ── Case Studies — ScrollTrigger animations ──
+    /* ── HERO ──────────────────────────────────────────────────── */
     (function () {
-      document.querySelectorAll('.cs-section').forEach(function (section) {
-        var mockup   = section.querySelector('.cs-mockup-wrap');
-        var ghostNum = section.querySelector('.cs-ghost-num');
-        var meta     = section.querySelector('.cs-meta');
-        var title    = section.querySelector('.cs-title');
-        var tagline  = section.querySelector('.cs-tagline');
-        var stats    = section.querySelector('.cs-stats');
-        var cta      = section.querySelector('.cs-cta');
+      var hero      = document.getElementById('hero');
+      var p1        = ['p1-0', 'p1-1', 'p1-2'].map(function (id) { return document.querySelector('#' + id + ' > span'); });
+      var p2        = ['p2-0', 'p2-1'].map(function (id) { return document.querySelector('#' + id + ' > span'); });
+      var label     = document.getElementById('hero-label');
+      var subtext   = document.getElementById('hero-subtext');
+      var ctaStats  = document.getElementById('hero-cta-stats');
+      var dWrap     = document.getElementById('hero-video-wrap');
+      var mWrap     = document.getElementById('hero-mobile-video-wrap');
+      var dVid      = scrubber(document.getElementById('hero-video'));
+      var mVid      = scrubber(document.getElementById('hero-video-mobile'));
 
-        // ── Staggered fade-in for text elements ──
-        var els = [ghostNum, meta, title, tagline, stats, cta].filter(Boolean);
-        gsap.set(els, { opacity: 0, y: 60 });
-        if (mockup) gsap.set(mockup, { opacity: 0, y: 40 });
+      gsap.set(p2, { yPercent: 110 });
 
-        ScrollTrigger.create({
-          trigger: section,
-          start:   'top 80%',
-          once:    true,
-          onEnter: function () {
-            gsap.to(els, {
-              opacity:  1,
-              y:        0,
-              duration: 0.8,
-              ease:     'power2.out',
-              stagger:  0.10
-            });
-            if (mockup) {
-              gsap.to(mockup, {
-                opacity:  1,
-                y:        0,
-                duration: 0.9,
-                ease:     'power2.out',
-                delay:    0.05
-              });
-            }
-
-            // ── Stats count-up for numeric values ──
-            section.querySelectorAll('.cs-stats [data-count]').forEach(function (el) {
-              var target = parseFloat(el.dataset.count);
-              var prefix = el.dataset.prefix || '';
-              var suffix = el.dataset.suffix || '';
-              gsap.fromTo({ val: 0 }, { val: target }, {
-                duration: 1.4,
-                ease:     'power2.out',
-                delay:    0.5,
-                onUpdate: function () {
-                  el.textContent = prefix + Math.round(this.targets()[0].val) + suffix;
-                }
-              });
-            });
-          }
+      if (REDUCE) {
+        // Static hero: first headline, robot on its final pose
+        [dVid, mVid].forEach(function (s) {
+          if (!s.video) return;
+          s.video.addEventListener('loadeddata', function () { setVideoProgress(s, 1); }, { once: true });
         });
+        return;
+      }
 
-        // ── Parallax on mockup: moves at 0.3× scroll speed ──
-        if (mockup) {
-          gsap.to(mockup, {
-            yPercent: -12,
-            ease:     'none',
-            scrollTrigger: {
-              trigger: section,
-              start:   'top bottom',
-              end:     'bottom top',
-              scrub:   1
-            }
-          });
+      // Intro on page load (skipped if the page was reloaded mid-scroll)
+      if (window.scrollY < 10) {
+        var intro = gsap.timeline({ defaults: { ease: EASE_OUT } });
+        intro
+          .from(p1, { yPercent: 110, duration: 1.3, stagger: 0.1 }, 0.15)
+          .from(label, { autoAlpha: 0, y: 12, duration: 0.9 }, 0.1)
+          .from([subtext, ctaStats], { autoAlpha: 0, y: 24, duration: 1, stagger: 0.08 }, 0.55)
+          .from([dWrap, mWrap].filter(Boolean), { autoAlpha: 0, y: 60, scale: 0.96, duration: 1.6, ease: 'expo.out' }, 0.3);
+      }
+
+      // Pinned scroll story: headline swap + robot animation scrubbed to scroll
+      var mobile = IS_MOBILE();
+      var tl = gsap.timeline({
+        scrollTrigger: {
+          trigger: hero,
+          start: 'top top',
+          end: mobile ? '+=180%' : '+=250%',
+          pin: true,
+          scrub: 0.6,
+          onUpdate: function (self) {
+            // Robot plays across the middle 15%–80% of the pin
+            var vp = (self.progress - 0.15) / 0.65;
+            setVideoProgress(mobile ? mVid : dVid, vp);
+          }
         }
       });
+      tl.fromTo(p1, { yPercent: 0 }, { yPercent: -130, stagger: 0.06, duration: 0.3, ease: EASE_IO, immediateRender: false }, 0.2)
+        .fromTo(p2, { yPercent: 110 }, { yPercent: 0, stagger: 0.06, duration: 0.3, ease: EASE_IO, immediateRender: false }, 0.36)
+        .to(label, { autoAlpha: 0.35, duration: 0.2 }, 0.2)
+        .to(label, { autoAlpha: 1, duration: 0.2 }, 0.6)
+        .to({}, { duration: 0.25 }); // hold the final frame before releasing the pin
+
+      if (!mobile && dWrap) {
+        tl.fromTo(dWrap, { scale: 1 }, { scale: 1.06, transformOrigin: '50% 100%', ease: 'none', duration: 1, immediateRender: false }, 0);
+      }
     })();
 
+    /* ── Section headers: label → divider draws → headline lines rise ── */
+    ['about', 'work', 'lab', 'skills', 'contact'].forEach(function (id) {
+      var section = document.getElementById(id);
+      if (!section) return;
+      var h2 = section.querySelector('h2');
+      var lines = splitLines(h2);
+      if (REDUCE) return;
+      var lbl = section.querySelector('.section-label');
+      var div = section.querySelector('.divider');
+      var tl = gsap.timeline({ scrollTrigger: { trigger: h2, start: 'top 88%', once: true } });
+      if (lbl) tl.from(lbl, { autoAlpha: 0, x: -12, duration: 0.8, ease: EASE_OUT }, 0);
+      if (div) tl.from(div, { scaleX: 0, transformOrigin: '0 50%', duration: 1.1, ease: EASE_IO }, 0.05);
+      tl.from(lines, { yPercent: 110, duration: 1.2, stagger: 0.1, ease: EASE_OUT }, 0.1);
+    });
 
-    // ── Case Study video: pin + play (desktop) / autoplay on enter (mobile) ──
-    function initCaseStudyVideo(sectionId, videoId) {
-      const section = document.querySelector(sectionId);
-      const video = document.querySelector(videoId);
-      if (!section || !video) return;
-
-      // ── All viewports: pin + play forward, rewind on scroll back ──
-      video.pause();
-      video.currentTime = 0;
-
-      let hasPlayed = false;
-      let isRewinding = false;
-      let rewindInterval = null;
-
-      function stopRewind() {
-        if (rewindInterval) {
-          clearInterval(rewindInterval);
-          rewindInterval = null;
+    /* ── Generic fade-up, batched so neighbours stagger together ── */
+    function revealBatch(selector, opts) {
+      var items = gsap.utils.toArray(selector);
+      if (!items.length || REDUCE) return;
+      opts = opts || {};
+      gsap.set(items, { autoAlpha: 0, y: opts.y || 32 });
+      ScrollTrigger.batch(items, {
+        start: opts.start || 'top 90%',
+        once: true,
+        onEnter: function (batch) {
+          gsap.to(batch, { autoAlpha: 1, y: 0, duration: opts.duration || 1, ease: EASE_OUT, stagger: opts.stagger || 0.08, overwrite: true });
         }
-        isRewinding = false;
-      }
-
-      function rewindToStart(onDone) {
-        stopRewind();
-        if (video.currentTime <= 0) {
-          if (onDone) onDone();
-          return;
-        }
-        isRewinding = true;
-        rewindInterval = setInterval(() => {
-          video.currentTime = Math.max(0, video.currentTime - 0.05);
-          if (video.currentTime <= 0) {
-            stopRewind();
-            video.currentTime = 0;
-            video.pause();
-            if (onDone) onDone();
-          }
-        }, 16);
-      }
-
-      ScrollTrigger.create({
-        trigger: section,
-        start: 'center center',
-        end: '+=800',
-        pin: true,
-        pinSpacing: true,
-        anticipatePin: 1,
-        onEnter: () => {
-          stopRewind();
-          if (!hasPlayed) {
-            hasPlayed = true;
-            video.currentTime = 0;
-            video.playbackRate = 1;
-            video.play();
-          }
-        },
-        onLeaveBack: () => {
-          hasPlayed = false;
-          video.pause();
-          rewindToStart();
-        },
-        onEnterBack: () => {
-          hasPlayed = false;
-          video.pause();
-          rewindToStart();
-        },
       });
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
-      initCaseStudyVideo('#case-study-01', '#laptop-video');
-      initCaseStudyVideo('#case-study-02', '#ecaria-video');
+    /* ── ABOUT: photo wipes up, image settles + parallax ──────── */
+    (function () {
+      var img = document.querySelector('#about img');
+      if (!img) return;
+      var frame = img.parentElement;
+      frame.style.overflow = 'hidden';
+      if (REDUCE) return;
+      gsap.timeline({ scrollTrigger: { trigger: frame, start: 'top 80%', once: true } })
+        .fromTo(frame, { clipPath: 'inset(100% 0% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 1.4, ease: 'expo.inOut' })
+        .from(img, { scale: 1.35, duration: 1.8, ease: 'expo.out' }, 0.15);
+      gsap.fromTo(img, { yPercent: -4 }, {
+        yPercent: 4, ease: 'none',
+        scrollTrigger: { trigger: frame, start: 'top bottom', end: 'bottom top', scrub: true }
+      });
+    })();
+    revealBatch('#about .tag', { y: 16, stagger: 0.04, duration: 0.8 });
+    revealBatch('#about .font-mono > p', { y: 24, stagger: 0.1 });
+
+    /* ── CASE STUDIES: pinned, device video scrubbed by scroll ─── */
+    gsap.utils.toArray('.cs-section').forEach(function (section) {
+      var mockup = section.querySelector('.cs-mockup-wrap');
+      var ghost  = section.querySelector('.cs-ghost-num');
+      var video  = scrubber(section.querySelector('video'));
+      var text   = ['.cs-meta', '.cs-title', '.cs-tagline', '.cs-pills-m', '.cs-stats', '.cs-cta']
+        .map(function (sel) { return section.querySelector(sel); })
+        .filter(function (el) { return el && getComputedStyle(el).display !== 'none'; });
+
+      if (REDUCE) {
+        if (video.video) video.video.addEventListener('loadeddata', function () { setVideoProgress(video, 1); }, { once: true });
+        return;
+      }
+
+      // Text arrives once, as a stagger — reading content is never scrubbed
+      gsap.set(text, { autoAlpha: 0, y: 40 });
+      ScrollTrigger.create({
+        trigger: section, start: 'top 65%', once: true,
+        onEnter: function () {
+          gsap.to(text, { autoAlpha: 1, y: 0, duration: 1.1, ease: EASE_OUT, stagger: 0.09 });
+          section.querySelectorAll('[data-count]').forEach(function (el) {
+            var o = { v: 0 }, pre = el.dataset.prefix || '', suf = el.dataset.suffix || '';
+            gsap.to(o, {
+              v: parseFloat(el.dataset.count), duration: 1.6, delay: 0.5, ease: 'power2.out',
+              onUpdate: function () { el.textContent = pre + Math.round(o.v) + suf; }
+            });
+          });
+        }
+      });
+
+      // Device rises and sharpens while the section scrolls into place
+      if (mockup) {
+        gsap.fromTo(mockup, { y: 120, scale: 0.88, autoAlpha: 0 }, {
+          y: 0, scale: 1, autoAlpha: 1, ease: 'none',
+          scrollTrigger: { trigger: section, start: 'top bottom', end: 'top 15%', scrub: 0.8 }
+        });
+      }
+
+      // Ghost number drifts across the whole passage
+      if (ghost) {
+        gsap.fromTo(ghost, { xPercent: 25 }, {
+          xPercent: -25, ease: 'none',
+          scrollTrigger: { trigger: section, start: 'top bottom', end: 'bottom top', scrub: true }
+        });
+      }
+
+      // Pin and let scroll drive the device animation (opening laptop / phone)
+      ScrollTrigger.create({
+        trigger: section,
+        start: 'top top',
+        end: '+=90%',
+        pin: true,
+        anticipatePin: 1,
+        onUpdate: function (self) { setVideoProgress(video, self.progress / 0.85); }
+      });
     });
 
+    /* ── LAB + SKILLS: cards rise in, list items follow ────────── */
+    revealBatch('#lab .lab-glow-card', { y: 60, stagger: 0.12, duration: 1.2, start: 'top 92%' });
+    revealBatch('#skills .skill-card', { y: 60, stagger: 0.12, duration: 1.2 });
+    if (!REDUCE) {
+      gsap.utils.toArray('#skills .skill-card').forEach(function (card) {
+        var items = card.querySelectorAll('li');
+        gsap.from(items, {
+          autoAlpha: 0, x: -10, duration: 0.6, ease: EASE_OUT, stagger: 0.05, delay: 0.35,
+          scrollTrigger: { trigger: card, start: 'top 85%', once: true }
+        });
+      });
+    }
+
+    /* ── CONTACT: rows wipe in left → right ────────────────────── */
+    (function () {
+      var rows = gsap.utils.toArray('#contact .contact-row');
+      if (!rows.length || REDUCE) return;
+      gsap.fromTo(rows, { clipPath: 'inset(0% 100% 0% 0%)' }, {
+        clipPath: 'inset(0% 0% 0% 0%)', duration: 1.2, ease: 'expo.inOut', stagger: 0.12,
+        scrollTrigger: { trigger: rows[0], start: 'top 90%', once: true }
+      });
+    })();
+
+    /* ── Keep trigger positions honest once media + fonts settle ── */
+    window.addEventListener('load', function () { ScrollTrigger.refresh(); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { ScrollTrigger.refresh(); });
+    var resizeTimer, lastW = window.innerWidth;
+    window.addEventListener('resize', function () {
+      // Ignore mobile URL-bar height changes; only react to real width changes
+      if (window.innerWidth === lastW) return;
+      lastW = window.innerWidth;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () { ScrollTrigger.refresh(); }, 200);
+    });
 
     // ── Scroll spy ──
     const navLinks = document.querySelectorAll('.nav-link[data-section]');
@@ -1816,7 +1838,8 @@
     const mobileMenu = document.getElementById('mobile-menu');
 
     hamburger.addEventListener('click', () => {
-      mobileMenu.classList.toggle('open');
+      const open = mobileMenu.classList.toggle('open');
+      hamburger.setAttribute('aria-expanded', String(open));
     });
 
     // Close mobile menu on link click
